@@ -11,7 +11,7 @@ import { z } from "zod";
 import * as el from "./eleven.js";
 import * as vid from "./video.js";
 
-const VERSION = "0.6.0";
+const VERSION = "0.6.1";
 const OUTPUT = (process.env.VW_OUTPUT_DIR && !process.env.VW_OUTPUT_DIR.startsWith("${"))
   ? process.env.VW_OUTPUT_DIR : join(homedir(), "Movies", "Video Watch");
 
@@ -72,6 +72,7 @@ Flow for "make / improve a video":
 4. Write the script with them, about 2.5 words per second of video, one line per scene. Show it and get a yes.
 5. Before spending ElevenLabs credits, say what you'll make (voiceover ~1 credit per character; music; sound effects) and ask. Then make_voiceover, make_music, make_sound_effect.
 6. mix_video, then watch_video the result yourself to check timing before calling it done. open_result to play it.
+Making something "like this video": watch_video measures its exact colour palette (hex + suggested roles) and its motion (camera moves per shot, transition types and durations, music BPM, cuts on the beat). Build the new video from those measurements, not guesses: same palette roles (swap in the brand colours only where the user asks), same transition style and timing, same camera grammar, scene changes on the beat at the measured BPM, and music prompted at that tempo. Show the user the palette swatch and a one-line motion summary before writing the script.
 Rules: never ask for or repeat an API key in chat (it goes in Claude > Settings > Extensions > Video Watch). Cite timestamps. Audio cues are measured, not heard. Only process videos the user has the right to use. Free ElevenLabs plans are non-commercial with attribution.`;
 
 const server = new McpServer({ name: "video-watch", version: VERSION }, { instructions: INSTRUCTIONS });
@@ -118,7 +119,7 @@ server.registerTool("list_my_videos", {
 
 server.registerTool("watch_video", {
   title: "Watch a video",
-  description: "Watch a video (YouTube or any link, or a file path on this Mac) like a person: keyframes where the picture changes (as labelled contact sheets), a timestamped transcript (captions, or ElevenLabs speech-to-text which uses a few credits), cuts and silences. Use focus 'screen' for screen recordings/UI, 'ad' for fast-cut ads.",
+  description: "Watch a video (YouTube or any link, or a file path on this Mac) like a person: keyframes where the picture changes (as labelled contact sheets), a timestamped transcript (captions, or ElevenLabs speech-to-text which uses a few credits), cuts and silences, the exact colour palette (hex, suggested roles, swatch image), and motion (camera moves, transition types, music BPM). Use focus 'screen' for screen recordings/UI, 'ad' for fast-cut ads.",
   inputSchema: {
     source: z.string().describe("YouTube/any URL, or a file path on this Mac"),
     project: z.string().describe("Short project name; files go in its folder"),
@@ -131,8 +132,9 @@ server.registerTool("watch_video", {
   const opts = { general: [48, 2], screen: [60, 3], ad: [72, 2], talk: [36, 2] }[focus];
   const m = await vid.watch(source, projectDir(project), { start, end, maxFrames: opts[0], sensitivity: opts[1], transcribe });
   const shown = m.sheets.slice(0, 5);
+  const swatch = m.palette?.swatch ? [text("Colour palette:"), { type: "image", data: readFileSync(m.palette.swatch).toString("base64"), mimeType: "image/png" }] : [];
   return ok(text(vid.manifestText(m) + (m.sheets.length > shown.length ? `\n\n(${m.sheets.length - shown.length} more contact sheets on disk; use zoom_video for details.)` : "")),
-    ...shown.map(image));
+    ...shown.map(image), ...swatch);
 }));
 
 server.registerTool("zoom_video", {

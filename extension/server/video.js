@@ -8,6 +8,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import ffmpegPath from "ffmpeg-static";
 import { UserError } from "./eleven.js";
+import { analyseMotion, motionText } from "./motion.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const FFMPEG = ffmpegPath;
@@ -97,7 +98,8 @@ export function parseSubs(path) {
   const t = (h, m, s, ms) => (h ? parseInt(h) * 3600 : 0) + +m * 60 + +s + +ms / 1000;
   let m, last = "";
   while ((m = re.exec(txt))) {
-    const lines = m[9].split("\n").map((l) => l.replace(/<[^>]+>/g, "").trim()).filter(Boolean);
+    const lines = m[9].split("\n").map((l) => l.replace(/<[^>]+>/g, "").replace(/&gt;/g, ">").replace(/&lt;/g, "<")
+      .replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").trim()).filter(Boolean);
     const text = lines.at(-1) || "";   // YouTube rolling captions repeat the previous line first
     if (!text || text === last) continue;
     last = text;
@@ -142,7 +144,7 @@ function pickKeyframes(scores, start, end, maxFrames, sensitivity) {
     for (let t = picks[i].t + maxGap; t < next - 1.5; t += maxGap) filled.push({ t, kind: "coverage" });
   }
   picks = filled.sort((a, b) => a.t - b.t).slice(0, Math.max(maxFrames, 8));
-  return { picks: picks.map((p) => ({ ...p, t: +Math.max(0, p.t).toFixed(2) })), cuts };
+  return { picks: picks.map((p) => ({ ...p, t: +Math.max(0, p.t).toFixed(2) })), cuts, changes: changes.slice(1).map((c) => c.t) };
 }
 
 const esc = (s) => s.replace(/\\/g, "\\\\").replace(/:/g, "\\:").replace(/'/g, "\u2019");
@@ -178,6 +180,60 @@ async function silences(video, start, dur) {
   return { silences: out, mean_db: mean ? +mean[1] : null };
 }
 
+// ------------------------------------------------------------- colour palette (measured, exact hex)
+const hex = (c) => "#" + c.map((v) => Math.min(255, v + 4).toString(16).padStart(2, "0")).join("").toUpperCase();
+const sat = (c) => { const hi = Math.max(...c), lo = Math.min(...c); return hi ? (hi - lo) / hi : 0; };
+const lum = (c) => (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]) / 255;
+
+export async function palette(video, times, outDir) {
+  const counts = new Map();
+  for (const t of times) {
+    // neighbour scaling (no blending), so thin text and small accents keep their true colour
+    const r = await new Promise((res) => execFile(FFMPEG, ["-v", "error", "-ss", t.toFixed(3), "-i", video, "-frames:v", "1",
+      "-vf", "scale=320:180:flags=neighbor", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], { encoding: "buffer", maxBuffer: 1 << 24 }, (e, out) => res(out)));
+    if (!r) continue;
+    for (let i = 0; i + 2 < r.length; i += 3) {
+      const k = ((r[i] >> 3) << 16) | ((r[i + 1] >> 3) << 8) | (r[i + 2] >> 3);   // 32 levels per channel
+      counts.set(k, (counts.get(k) || 0) + 1);
+    }
+  }
+  const total = [...counts.values()].reduce((a, b) => a + b, 0) || 1;
+  // ponytail: greedy merge of near colours, O(buckets x groups); fine for a few thousand buckets
+  const groups = [];
+  for (const [k, n] of [...counts.entries()].sort((a, b) => b[1] - a[1])) {
+    const c = [(k >> 16) << 3, ((k >> 8) & 31) << 3, (k & 31) << 3];
+    const g = groups.find((g) => (c[0] - g.c[0]) ** 2 + (c[1] - g.c[1]) ** 2 + (c[2] - g.c[2]) ** 2 < 400);
+    if (g) g.n += n; else groups.push({ c, n });
+  }
+  groups.sort((a, b) => b.n - a.n);
+  const fmt = (g) => ({ hex: hex(g.c), share: +(100 * g.n / total).toFixed(1), rgb: g.c });
+  const dominant = groups.slice(0, 6).map(fmt);
+  const accents = groups.filter((g) => sat(g.c) > 0.45 && Math.max(...g.c) > 80 && g.n / total > 0.0003).slice(0, 5).map(fmt);
+  // suggested roles: the biggest area is the background; text is the strongest contrast to it
+  const bg = dominant[0];
+  const text = bg && [...dominant.slice(1), ...groups.slice(6, 20).map(fmt)].filter((c) => sat(c.rgb) < 0.35)
+    .sort((a, b) => Math.abs(lum(b.rgb) - lum(bg.rgb)) - Math.abs(lum(a.rgb) - lum(bg.rgb)))[0];
+  const roles = { background: bg?.hex, text: text?.hex, primary: accents[0]?.hex, secondary: accents[1]?.hex };
+  const swatch = await paletteSwatch([...dominant.slice(0, 4), ...accents.slice(0, 4)], roles, join(outDir, "palette.png"));
+  return { dominant: dominant.map(({ rgb, ...x }) => x), accents: accents.map(({ rgb, ...x }) => x), roles, swatch };
+}
+
+async function paletteSwatch(cols, roles, out) {
+  if (!cols.length) return null;
+  const roleOf = Object.fromEntries(Object.entries(roles).filter(([, v]) => v).map(([k, v]) => [v, k]));
+  const ins = cols.flatMap((c) => ["-f", "lavfi", "-i", `color=c=0x${c.hex.slice(1)}:s=240x200`]);
+  const label = (c, i) => {
+    if (!FONT) return `[${i}:v]null[s${i}]`;
+    const ink = lum(c.rgb) > 0.55 ? "black" : "white";
+    const lines = [`${c.hex}`, roleOf[c.hex] || `${c.share}%`];
+    return `[${i}:v]drawtext=fontfile='${FONT}':text='${lines[0]}':x=14:y=h-58:fontsize=24:fontcolor=${ink},` +
+      `drawtext=fontfile='${FONT}':text='${lines[1]}':x=14:y=h-28:fontsize=18:fontcolor=${ink}@0.8[s${i}]`;
+  };
+  const f = cols.map(label).join(";") + ";" + cols.map((_, i) => `[s${i}]`).join("") + `hstack=inputs=${cols.length}[out]`;
+  const r = await run(FFMPEG, ["-v", "error", "-y", ...ins, "-filter_complex", f, "-map", "[out]", "-frames:v", "1", out]);
+  return r.code === 0 && existsSync(out) ? out : null;
+}
+
 // ------------------------------------------------------------- watch
 export async function watch(src, jobDir, { start, end, maxFrames = 48, sensitivity = 2, transcribe } = {}) {
   const { video, subs, meta } = await fetchVideo(src, jobDir);
@@ -186,7 +242,7 @@ export async function watch(src, jobDir, { start, end, maxFrames = 48, sensitivi
   const s = parseTime(start) ?? 0, e = Math.min(parseTime(end) ?? vi.duration, vi.duration), dur = Math.max(e - s, 0.5);
   const fps = Math.min(4, Math.max(0.5, 7200 / dur));
   const scores = await sceneScores(video, s, dur, fps, jobDir);
-  const { picks, cuts } = pickKeyframes(scores, s, e, maxFrames, sensitivity);
+  const { picks, cuts, changes } = pickKeyframes(scores, s, e, maxFrames, sensitivity);
   const fdir = join(jobDir, "frames"), tdir = join(jobDir, "thumbs");
   mkdirSync(fdir, { recursive: true }); mkdirSync(tdir, { recursive: true });
   const frames = [];
@@ -208,7 +264,9 @@ export async function watch(src, jobDir, { start, end, maxFrames = 48, sensitivi
     } catch (err) { transcriptSource = `none (speech-to-text failed: ${err.message.slice(0, 120)})`; }
   }
   const audio = vi.hasAudio ? await silences(video, s, dur) : { silences: [], mean_db: null };
-  const manifest = { video, meta, info: vi, range: [s, e], frames, cuts, sheets: sheetFiles, transcript, transcript_source: transcriptSource, audio };
+  const colors = frames.length ? await palette(video, frames.map((x) => x.t), jobDir) : null;
+  const motion = await analyseMotion(video, s, dur, changes);
+  const manifest = { video, meta, info: vi, range: [s, e], frames, cuts, sheets: sheetFiles, transcript, transcript_source: transcriptSource, audio, palette: colors, motion };
   writeFileSync(join(jobDir, "manifest.json"), JSON.stringify(manifest, null, 1));
   return manifest;
 }
@@ -222,6 +280,14 @@ export function manifestText(m) {
   L.push(`Pacing: ${m.cuts.length} hard cuts (${(m.cuts.length / mins).toFixed(1)}/min); ${m.frames.length} keyframes in ${m.sheets.length} contact sheet(s)`);
   L.push(`Audio (measured, not heard): mean ${m.audio.mean_db ?? "?"} dB; silences ${m.audio.silences.map(([a, b]) => `${ts(a)}-${ts(b)}`).join(", ") || "none"}`);
   L.push(`Transcript: ${m.transcript_source}`);
+  if (m.palette) {
+    const r = m.palette.roles;
+    L.push(`Colour palette (measured from every keyframe, exact hex):`);
+    L.push(`  Suggested roles: background ${r.background ?? "?"} | text ${r.text ?? "?"} | primary accent ${r.primary ?? "none"} | secondary accent ${r.secondary ?? "none"}`);
+    L.push(`  Dominant: ${m.palette.dominant.map((c) => `${c.hex} ${c.share}%`).join(", ")}`);
+    L.push(`  Accents (small on screen, carry the brand): ${m.palette.accents.map((c) => `${c.hex} ${c.share}%`).join(", ") || "none"}`);
+  }
+  L.push(...motionText(m.motion));
   if (m.meta.description) L.push(`\nDescription: ${m.meta.description.slice(0, 600)}`);
   if (m.meta.chapters?.length) L.push(`Chapters: ${m.meta.chapters.map((c) => `${ts(c.start)} ${c.title}`).join(" | ")}`);
   L.push("\n## Timeline (frames + speech)");

@@ -56,7 +56,8 @@ Anything not given gets a sensible default, stated in the prompt.
 **2. Pull the reference's style DNA from the evidence, not from memory.**
 - **Structure:** zoom across every scene boundary (`--fps 4–8`) to get each shot's exact in/out time and what animates inside it.
 - **Rhythm:** estimate the BPM from cut spacing and `loud` moments (cuts at 0.5 s multiples suggest 120 bpm). Note which beats the cuts land on.
-- **Colour:** run `VW colors`. The dominant colours give the background and surfaces; the accents give the brand colours. Give each hex a *role* (background, text, primary, highlight, success).
+- **Colour:** always run `VW colors` (every remake, without being asked). The dominant colours give the background and surfaces; the accents give the brand colours. Give each hex a *role* (background, text, primary, highlight, success) and show the user the palette.
+- **Motion:** for each shot, the camera move (still, push-in, pan, scroll), how each scene changes (hard cut, blur dissolve, crossfade, whip, fade through white or black) and how long that takes, from zooms across every boundary. The Video Watch desktop extension measures these automatically.
 - **Type:** weight, case, and size as a share of frame height (e.g. "headline ≈ 9% of frame height, semibold"). Note whether words animate one at a time, how far they rise, and whether they blur in.
 - **Motion:** entry types (rise and fade, scale-pop, blur-in, 3D tilt, push-in), the feel of the easing (snappy ease-out vs. gentle ease-in-out), durations (e.g. 300–400 ms), stagger between items, and camera moves, motion blur and depth (shadows, glows, glass cards).
 - **Story arc:** hook → problem/promise → product moment → proof → payoff → logo/CTA, each with its time range.

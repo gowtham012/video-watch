@@ -89,7 +89,7 @@ People rewind when something is fast, important or confusing. Do the same. Zoom 
 ```
 VW zoom  --dir <dir> --start 1:32 --end 1:36 --fps 6 [--crop x,y,w,h]   # dense frames + speech in window
 VW frame --dir <dir> --at 1:34.5 [--crop 0.5,0,0.5,0.5] --width 1920    # one sharp frame / lean in on a region
-VW colors --dir <dir> [--at 0:03,0:12]                                  # measured palette: dominant + accent hex
+VW colors --dir <dir> [--at 0:03,0:12]                                  # measured palette: dominant + accent hex (always run it for a YouTube link or any style/remake question)
 ```
 
 `--crop` uses fractions of the frame: `0.5,0,0.5,0.5` is the top-right quarter. Keep zooms short, about 2–8 s, since each frame costs roughly 450–1,300 image tokens.
