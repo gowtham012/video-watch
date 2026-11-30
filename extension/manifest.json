@@ -2,9 +2,9 @@
   "manifest_version": "0.3",
   "name": "video-watch",
   "display_name": "Video Watch",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "description": "Make, voice and review videos by chatting. ElevenLabs voices (pick by listening), voiceover, music and sound effects, plus watching any video like a person. Nothing to install.",
-  "long_description": "Video Watch lets anyone make and improve videos in Claude without technical setup.\n\n- **Watch any video** (YouTube link or a file on your Mac): scene-by-scene contact sheets, a timestamped transcript, cuts and silences.\n- **Pick a voice by listening**: a page opens with your ElevenLabs voices and the whole public voice library, with free previews.\n- **Voiceover, music and sound effects** with your own ElevenLabs account; music automatically gets quieter under the voice.\n- **Quality brief**: Claude asks the questions that decide how a video turns out (goal, audience, format, length, tone, voice, music, brand) before spending anything.\n\nffmpeg and the video downloader are built in. Your original videos are never changed. Requires an ElevenLabs API key (elevenlabs.io → Developers → API Keys).",
+  "long_description": "Video Watch lets anyone make and improve videos in Claude without technical setup. Works on Mac and Windows.\n\n- **Watch any video** (YouTube link or a file on your Mac): scene-by-scene contact sheets, a timestamped transcript, cuts and silences.\n- **Pick a voice by listening**: a page opens with your ElevenLabs voices and the whole public voice library, with free previews.\n- **Voiceover, music and sound effects** with your own ElevenLabs account; music automatically gets quieter under the voice.\n- **Quality brief**: Claude asks the questions that decide how a video turns out (goal, audience, format, length, tone, voice, music, brand) before spending anything.\n\nffmpeg and the video downloader are built in. Your original videos are never changed. Requires an ElevenLabs API key (elevenlabs.io → Developers → API Keys).",
   "author": { "name": "Gowtham", "url": "https://github.com/gowtham012/video-watch" },
   "repository": { "type": "git", "url": "https://github.com/gowtham012/video-watch" },
   "homepage": "https://github.com/gowtham012/video-watch/blob/main/docs/TEAM-GUIDE.md",
@@ -54,12 +54,11 @@
       "type": "directory",
       "title": "Save videos in",
       "description": "Where finished videos and audio are saved.",
-      "default": "${HOME}/Movies/Video Watch",
       "required": false
     }
   },
   "compatibility": {
-    "platforms": ["darwin"],
+    "platforms": ["darwin", "win32"],
     "runtimes": { "node": ">=18.0.0" }
   },
   "keywords": ["video", "elevenlabs", "voiceover", "text-to-speech", "music", "youtube"],

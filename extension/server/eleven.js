@@ -11,6 +11,12 @@ export const TTS_MODEL = "eleven_multilingual_v2";
 
 export class UserError extends Error {}
 
+/** Open a file, folder or web page with the computer's default app (Mac, Windows or Linux). */
+export function openPath(target) {
+  if (process.platform === "win32") execFile("cmd", ["/c", "start", "", target], { windowsHide: true });
+  else execFile(process.platform === "darwin" ? "open" : "xdg-open", [target]);
+}
+
 function key() {
   const k = (process.env.ELEVENLABS_API_KEY || "").trim();
   if (!k || k.startsWith("${")) {
@@ -126,7 +132,7 @@ export async function openPicker(jobDir) {
   });
   await new Promise((r) => picker.server.listen(0, "127.0.0.1", r));   // this Mac only
   picker.url = `http://127.0.0.1:${picker.server.address().port}/`;
-  if (!process.env.VW_NO_BROWSER) execFile("open", [picker.url]);
+  if (!process.env.VW_NO_BROWSER) openPath(picker.url);
   return { url: picker.url, your_voices: mine.length };
 }
 

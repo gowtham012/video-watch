@@ -11,9 +11,9 @@ import { z } from "zod";
 import * as el from "./eleven.js";
 import * as vid from "./video.js";
 
-const VERSION = "0.6.1";
+const VERSION = "0.7.0";
 const OUTPUT = (process.env.VW_OUTPUT_DIR && !process.env.VW_OUTPUT_DIR.startsWith("${"))
-  ? process.env.VW_OUTPUT_DIR : join(homedir(), "Movies", "Video Watch");
+  ? process.env.VW_OUTPUT_DIR : join(homedir(), process.platform === "win32" ? "Videos" : "Movies", "Video Watch");
 
 const slug = (s) => String(s || "my-video").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 48) || "my-video";
 const projectDir = (p) => { const d = join(OUTPUT, slug(p)); mkdirSync(d, { recursive: true }); return d; };
@@ -109,12 +109,12 @@ server.registerTool("video_save_brief", {
 
 server.registerTool("list_my_videos", {
   title: "Find my videos",
-  description: "List the most recent video files on this Mac (Downloads, Desktop, Movies, and the Video Watch folder), so the user can say which one.",
+  description: "List the most recent video files on this computer (Downloads, Desktop, Movies/Videos, and the Video Watch folder), so the user can say which one.",
   inputSchema: {}, annotations: { readOnlyHint: true },
 }, async () => {
   const v = vid.recentVideos(OUTPUT);
   return ok(text(v.length ? v.map((x, i) => `${i + 1}. ${x.name} (${x.mb} MB, ${x.modified})\n   ${x.path}`).join("\n")
-    : "No videos found in Downloads, Desktop or Movies. Ask the user to save the video there, or give a YouTube link."));
+    : "No videos found in Downloads, Desktop, Movies or Videos. Ask the user to save the video there, or give a YouTube link."));
 });
 
 server.registerTool("watch_video", {
@@ -249,12 +249,12 @@ server.registerTool("mix_video", {
 
 server.registerTool("open_result", {
   title: "Open the result",
-  description: "Open the finished video (or the project folder) on the user's Mac so they can watch it.",
+  description: "Open the finished video (or the project folder) on the user's computer so they can watch it.",
   inputSchema: { project: z.string(), what: z.enum(["video", "folder"]).optional().default("video") },
 }, async ({ project, what }) => {
   const d = join(OUTPUT, slug(project)), f = join(d, "final.mp4");
   const target = what === "video" && existsSync(f) ? f : d;
-  execFile("open", [target]);
+  el.openPath(target);
   return ok(text(`Opened ${target}`));
 });
 

@@ -17,7 +17,7 @@ Setup takes **about 5 minutes**, once. Everything it needs is built in.
 
 ### 1. Get the Claude desktop app
 
-Download it from **[claude.ai/download](https://claude.ai/download)** (Mac), install it and sign in with your work account.
+Download it from **[claude.ai/download](https://claude.ai/download)** (Mac or Windows), install it and sign in with your work account.
 
 ### 2. Get your ElevenLabs API key
 
@@ -34,6 +34,7 @@ Download it from **[claude.ai/download](https://claude.ai/download)** (Mac), ins
 1. Download **[video-watch.mcpb](https://github.com/gowtham012/video-watch/releases/latest/download/video-watch.mcpb)** (about 60 MB).
 2. **Double-click the file.** Claude opens and shows the **Video Watch** install window. Click **Install**.
    - If nothing happens: in Claude, open **Settings → Extensions** and drag the file onto that page.
+   - **Windows:** if your browser says the file "isn't commonly downloaded", choose **Keep**. If Windows asks which app should open a `.mcpb` file, open Claude → **Settings → Extensions** and drag the file in instead.
 3. In the settings form, paste your **ElevenLabs API key** (it's hidden as you type), then click **Save**.
 4. Make sure the **Video Watch** switch is **on**.
 
@@ -107,7 +108,7 @@ Let me pick a voice, then read this as an MP3: "[your text]"
 
 ## Part 3: Good to know
 
-**Where your files go.** In **Movies → Video Watch**, one folder per project:
+**Where your files go.** In **Movies → Video Watch** on a Mac, or **Videos → Video Watch** on Windows, one folder per project:
 - `final.mp4`: the finished video.
 - `audio/`: the voice lines, the music and the sound effects as separate MP3s.
 
@@ -150,4 +151,4 @@ Ask *"how many ElevenLabs credits do I have left?"* any time.
 
 ---
 
-<sub>Mac only (Apple Silicon). Only process videos you have the right to use. ElevenLabs audio on the free plan is for non-commercial use with attribution. Use a paid plan for company work.</sub>
+<sub>Works on Mac (Apple Silicon and Intel) and Windows (64-bit). Only process videos you have the right to use. ElevenLabs audio on the free plan is for non-commercial use with attribution. Use a paid plan for company work.</sub>

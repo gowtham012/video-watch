@@ -11,9 +11,16 @@ import { UserError } from "./eleven.js";
 import { analyseMotion, motionText } from "./motion.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-export const FFMPEG = ffmpegPath;
-export const YTDLP = join(HERE, "..", "bin", "yt-dlp");
-const FONT = ["/System/Library/Fonts/Supplemental/Arial.ttf", "/System/Library/Fonts/SFNSMono.ttf"].find(existsSync);
+const WIN = process.platform === "win32";
+const BIN = join(HERE, "..", "bin");
+// the right ffmpeg for this computer: Windows and Intel Macs use the bundled copies in bin/, Apple Silicon uses ffmpeg-static's
+export const FFMPEG = (WIN && join(BIN, "ffmpeg-win32-x64.exe")) ||
+  (process.platform === "darwin" && process.arch === "x64" && join(BIN, "ffmpeg-darwin-x64")) || ffmpegPath;
+export const YTDLP = join(BIN, WIN ? "yt-dlp.exe" : "yt-dlp");
+const FONT = ["/System/Library/Fonts/Supplemental/Arial.ttf", "/System/Library/Fonts/SFNSMono.ttf",
+  "C:\\Windows\\Fonts\\arial.ttf", "C:\\Windows\\Fonts\\segoeui.ttf"].find(existsSync);
+// a path inside an ffmpeg filter: forward slashes, and the Windows drive colon (C:) escaped, or ffmpeg reads it as an option separator
+export const fpath = (p) => p.replace(/\\/g, "/").replace(/:/g, "\\:").replace(/'/g, "'\\''");
 
 function run(bin, args, { timeoutMs = 600000, cwd } = {}) {
   return new Promise((res) => {
@@ -45,7 +52,7 @@ export const mediaSeconds = async (p) => (await info(p)).duration;
 
 // ------------------------------------------------------------- find videos on this Mac
 export function recentVideos(outputDir, limit = 15) {
-  const roots = [join(homedir(), "Downloads"), join(homedir(), "Desktop"), join(homedir(), "Movies"), outputDir];
+  const roots = ["Downloads", "Desktop", "Movies", "Videos"].map((d) => join(homedir(), d)).concat(outputDir);
   const found = [];
   const walk = (dir, depth) => {
     let entries = [];
@@ -67,7 +74,7 @@ export function recentVideos(outputDir, limit = 15) {
 export async function fetchVideo(src, jobDir) {
   mkdirSync(jobDir, { recursive: true });
   if (!/^https?:\/\//i.test(src)) {
-    const p = resolve(src.replace(/^~(?=$|\/)/, homedir()));
+    const p = resolve(src.replace(/^~(?=$|[\\/])/, homedir()));
     if (!existsSync(p)) throw new UserError(`I can't find a video at ${p}. Use list_my_videos to see recent videos on this Mac.`);
     const subs = [".vtt", ".srt"].map((e) => p.replace(/\.[^.]+$/, e)).find(existsSync) || null;
     return { video: p, subs, meta: { title: basename(p), source: p } };
@@ -113,7 +120,7 @@ async function sceneScores(video, start, dur, fps, jobDir) {
   const f = join(jobDir, "scene_scores.txt");
   await run(FFMPEG, ["-v", "error", "-ss", String(start), "-t", String(dur), "-i", video, "-an", "-vf",
     // quote the path: the output folder ("Video Watch") has a space, which breaks an unquoted filter
-    `fps=${fps},scale=320:-2,select='gte(scene,0)',metadata=print:key=lavfi.scene_score:file='${f.replace(/'/g, "'\\''")}'`, "-f", "null", "-"]);
+    `fps=${fps},scale=320:-2,select='gte(scene,0)',metadata=print:key=lavfi.scene_score:file='${fpath(f)}'`, "-f", "null", "-"]);
   if (!existsSync(f)) return [];
   const out = [];
   let t = null;
@@ -149,7 +156,7 @@ function pickKeyframes(scores, start, end, maxFrames, sensitivity) {
 
 const esc = (s) => s.replace(/\\/g, "\\\\").replace(/:/g, "\\:").replace(/'/g, "\u2019");
 async function grab(video, t, full, thumb, label, width = 768) {
-  const draw = FONT ? `,drawtext=fontfile='${FONT}':text='${esc(label)}':x=10:y=10:fontsize=22:fontcolor=white:box=1:boxcolor=black@0.65:boxborderw=6` : "";
+  const draw = FONT ? `,drawtext=fontfile='${fpath(FONT)}':text='${esc(label)}':x=10:y=10:fontsize=22:fontcolor=white:box=1:boxcolor=black@0.65:boxborderw=6` : "";
   const r = await run(FFMPEG, ["-v", "error", "-y", "-ss", t.toFixed(3), "-i", video, "-frames:v", "1", "-filter_complex",
     `[0:v]split[a][b];[a]scale='min(${width},iw)':-2[full];[b]scale=480:270:force_original_aspect_ratio=decrease,pad=480:270:(ow-iw)/2:(oh-ih)/2:color=0x111111${draw}[thumb]`,
     "-map", "[full]", "-frames:v", "1", "-q:v", "3", full, "-map", "[thumb]", "-frames:v", "1", "-q:v", "4", thumb]);
@@ -226,8 +233,8 @@ async function paletteSwatch(cols, roles, out) {
     if (!FONT) return `[${i}:v]null[s${i}]`;
     const ink = lum(c.rgb) > 0.55 ? "black" : "white";
     const lines = [`${c.hex}`, roleOf[c.hex] || `${c.share}%`];
-    return `[${i}:v]drawtext=fontfile='${FONT}':text='${lines[0]}':x=14:y=h-58:fontsize=24:fontcolor=${ink},` +
-      `drawtext=fontfile='${FONT}':text='${lines[1]}':x=14:y=h-28:fontsize=18:fontcolor=${ink}@0.8[s${i}]`;
+    return `[${i}:v]drawtext=fontfile='${fpath(FONT)}':text='${lines[0]}':x=14:y=h-58:fontsize=24:fontcolor=${ink},` +
+      `drawtext=fontfile='${fpath(FONT)}':text='${lines[1]}':x=14:y=h-28:fontsize=18:fontcolor=${ink}@0.8[s${i}]`;
   };
   const f = cols.map(label).join(";") + ";" + cols.map((_, i) => `[s${i}]`).join("") + `hstack=inputs=${cols.length}[out]`;
   const r = await run(FFMPEG, ["-v", "error", "-y", ...ins, "-filter_complex", f, "-map", "[out]", "-frames:v", "1", out]);
